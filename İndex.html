@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <title>OUT OF THE RINGS: ULTIMATE</title>
+    <style>
+        /* --- GÖRSEL STİL (MINECRAFT UI) --- */
+        :root { --bg-dark: #222; --bg-panel: #c6c6c6; --border-light: #fff; --border-dark: #555; }
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: 'Courier New', monospace; user-select: none; }
+        
+        /* HUD KATMANI */
+        #hud { position: absolute; inset: 0; pointer-events: none; }
+        
+        /* CAN BARLARI */
+        .status-panel { position: absolute; top: 20px; left: 20px; display: flex; flex-direction: column; gap: 5px; filter: drop-shadow(2px 2px 0 #000); }
+        .heart { width: 24px; height: 24px; background: red; display: inline-block; clip-path: polygon(20% 0, 40% 0, 50% 20%, 60% 0, 80% 0, 100% 20%, 100% 50%, 50% 100%, 0 50%, 0 20%); margin-right: 2px; }
+        
+        /* ENVANTER (HOTBAR) */
+        #hotbar {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 4px; padding: 6px; background: rgba(0,0,0,0.5); border-radius: 4px; pointer-events: auto;
+        }
+        .slot {
+            width: 50px; height: 50px; background: #8b8b8b; border: 3px solid #373737;
+            border-bottom-color: #fff; border-right-color: #fff;
+            display: flex; align-items: center; justify-content: center; position: relative;
+            cursor: pointer; transition: 0.1s;
+        }
+        .slot.active { border: 4px solid #fff; z-index: 2; transform: scale(1.1); background: #a0a0a0; }
+        .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
+        .slot .qty { position: absolute; bottom: 2px; right: 2px; color: #fff; font-weight: bold; font-size: 14px; text-shadow: 2px 2px 0 #000; }
+
+        /* CRAFT MENÜSÜ */
+        #craft-btn { position: absolute; top: 20px; right: 20px; background: #4CAF50; color: #fff; padding: 10px 20px; border: 3px solid #2E7D32; font-weight: bold; cursor: pointer; pointer-events: auto; box-shadow: 4px 4px 0 #000; }
+        #craft-panel {
+            display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 80%; max-width: 600px; max-height: 80%; background: var(--bg-panel);
+            border: 4px solid #000; overflow-y: auto; padding: 10px; pointer-events: auto;
+            flex-direction: column; gap: 8px; box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+        .recipe {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #999; padding: 10px; border: 2px solid #555;
+        }
+        .recipe button { background: #e67e22; border: 2px solid #d35400; color: #fff; padding: 5px 15px; font-weight: bold; cursor: pointer; }
+        .recipe button:disabled { background: #555; border-color: #333; color: #aaa; }
+
+        /* KONTROLLER */
+        #joystick-area { position: absolute; bottom: 50px; left: 50px; width: 120px; height: 120px; pointer-events: auto; }
+        .btn-circle {
+            position: absolute; width: 70px; height: 70px; border-radius: 50%;
+            background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.5);
+            backdrop-filter: blur(5px); box-shadow: 0 5px 10px rgba(0,0,0,0.4);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px; color: #fff; cursor: pointer; pointer-events: auto;
+            text-shadow: 0 2px 4px #000;
+        }
+        .btn-circle:active { transform: scale(0.95); }
+        .action-container { position: absolute; bottom: 80px; right: 80px; width: 200px; height: 200px; }
+
+        /* SCREENS */
+        #menu-overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.8); z-index: 1000;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #fff;
+        }
+        h1 { font-family: 'Arial Black', sans-serif; font-size: 4em; color: #ffeb3b; text-shadow: 4px 4px 0 #000; letter-spacing: -2px; }
+        button.start-btn {
+            background: #4CAF50; border: none; font-size: 2em; padding: 20px 50px;
+            color: #fff; font-weight: bold; cursor: pointer; box-shadow: 0 5px 0 #2E7D32;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu-overlay">
+        <h1>OUT OF THE RINGS</h1>
+        <h2 style="color:#aaa;">VOXEL BUILDER: ULTIMATE</h2>
+        <button class="start-btn" onclick="startApp()">OYNA</button>
+    </div>
+
+    <div id="hud">
+        <div class="status-panel">
+            <div id="hearts"></div>
+            <div style="background:var(--bg-dark); color:white; padding:5px 10px; border:2px solid #555;">LEVEL: <span id="level">1</span></div>
+        </div>
+
+        <button id="craft-btn" onclick="toggleCraft()">CRAFTING</button>
+        <div id="craft-panel">
+            <button onclick="toggleCraft()" style="background:red; color:white; float:right;">X</button>
+            <h3>EŞYA YAPMA</h3>
+            <div id="recipe-list"></div>
+        </div>
+
+        <div id="joystick-area"></div>
+        
+        <div class="action-container">
+            <div class="btn-circle" style="top:0; right:10px; background:rgba(231,76,60,0.5);" onclick="action('attack')">⚔️</div>
+            <div class="btn-circle" style="top:60px; left:-20px; background:rgba(46,204,113,0.5);" onclick="action('place')">🏗️</div>
+            <div class="btn-circle" style="bottom:10px; left:0; background:rgba(241,196,15,0.5);" onclick="action('mine')">⛏️</div>
+            <div class="btn-circle" style="bottom:-30px; right:30px; background:rgba(52,152,219,0.5); width:80px; height:80px;" onclick="action('jump')">🚀</div>
+        </div>
+
+        <div id="hotbar"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js"></script>
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.150.1/build/three.module.js" } }</script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        /* --- VERİ TABANI --- */
+        const DB = {
+            BLOCKS: {
+                0: { id: 0, name: 'Hava', solid: false },
+                1: { id: 1, name: 'Odun', color: 0x5d4037, solid: true, tool: 'axe', hard: 0 },
+                2: { id: 2, name: 'Yaprak', color: 0x2e7d32, solid: true, tool: 'any', hard: 0 },
+                3: { id: 3, name: 'Taş', color: 0x7f8c8d, solid: true, tool: 'pickaxe', hard: 1 },
+                4: { id: 4, name: 'Kalas', color: 0xd7ccc8, solid: true, tool: 'axe', hard: 0 },
+                5: { id: 5, name: 'Demir', color: 0xe67e22, solid: true, tool: 'pickaxe', hard: 2 }, // Turuncumsu
+                6: { id: 6, name: 'Elmas', color: 0x00bcd4, solid: true, tool: 'pickaxe', hard: 3 }, // Cam göbeği
+                7: { id: 7, name: 'Toprak', color: 0x3e2723, solid: true, tool: 'shovel', hard: 0 }
+            },
+            ITEMS: {
+                // Tier: 0=El, 1=Tahta, 2=Taş, 3=Demir, 4=Elmas
+                'pick_wood': { name: 'Tahta Kazma', type: 'tool', tool: 'pickaxe', tier: 1, dmg: 2, color: 0x8d6e63 },
+                'pick_stone': { name: 'Taş Kazma', type: 'tool', tool: 'pickaxe', tier: 2, dmg: 3, color: 0x7f8c8d },
+                'pick_iron': { name: 'Demir Kazma', type: 'tool', tool: 'pickaxe', tier: 3, dmg: 4, color: 0xbdc3c7 },
+                'pick_diamond': { name: 'Elmas Kazma', type: 'tool', tool: 'pickaxe', tier: 4, dmg: 5, color: 0x00bcd4 },
+                
+                'sword_stone': { name: 'Taş Kılıç', type: 'weapon', tier: 2, dmg: 5, color: 0x7f8c8d },
+                'sword_iron': { name: 'Demir Kılıç', type: 'weapon', tier: 3, dmg: 7, color: 0xbdc3c7 },
+                'sword_diamond': { name: 'Elmas Kılıç', type: 'weapon', tier: 4, dmg: 10, color: 0x00bcd4 },
+            },
+            RECIPES: [
+                { out: 'pick_wood', n: 1, in: [{id: 1, n: 3}] }, // 3 Odun -> Tahta Kazma (Basitleştirilmiş)
+                { out: 'pick_stone', n: 1, in: [{id: 1, n: 2}, {id: 3, n: 3}] }, // 2 Odun + 3 Taş
+                { out: 'pick_iron', n: 1, in: [{id: 1, n: 2}, {id: 5, n: 3}] }, // 2 Odun + 3 Demir
+                { out: 'pick_diamond', n: 1, in: [{id: 1, n: 2}, {id: 6, n: 3}] }, // 2 Odun + 3 Elmas
+                
+                { out: 'sword_stone', n: 1, in: [{id: 1, n: 1}, {id: 3, n: 2}] }, // 1 Odun + 2 Taş
+                { out: 'sword_iron', n: 1, in: [{id: 1, n: 1}, {id: 5, n: 2}] }, // 1 Odun + 2 Demir
+                { out: 'sword_diamond', n: 1, in: [{id: 1, n: 1}, {id: 6, n: 2}] } // 1 Odun + 2 Elmas
+            ]
+        };
+
+        /* --- GLOBAL DEĞİŞKENLER --- */
+        let scene, camera, renderer;
+        let player, playerParts = {}, joystick, moveVec = {x:0, y:0};
+        let blocks = [], toolMesh = null;
+        let inventory = new Array(9).fill(null);
+        let selectedSlot = 0;
+        let velocityY = 0, onGround = false;
+        
+        // Başlangıç Eşyaları
+        inventory[0] = { id: 1, count: 5, type: 'block' }; // 5 Odun
+        inventory[1] = { id: 7, count: 10, type: 'block' }; // 10 Toprak
+
+        /* --- BAŞLATMA --- */
+        window.startApp = () => {
+            document.getElementById('menu-overlay').style.display = 'none';
+            init();
+        };
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 20, 100);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Yumuşak gölge
+            document.body.appendChild(renderer.domElement);
+
+            // Işıklar
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+            sun.position.set(50, 100, 50);
+            sun.castShadow = true;
+            sun.shadow.mapSize.width = 2048; sun.shadow.mapSize.height = 2048;
+            sun.shadow.camera.left = -50; sun.shadow.camera.right = 50;
+            sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+            scene.add(ambient, sun);
+
+            createWorld();
+            createCharacter(); // Yeni Gelişmiş Model
+            setupControls();
+            updateInventoryUI();
+            updatePlayerTool();
+            
+            animate();
+        }
+
+        /* --- DÜNYA OLUŞTURMA --- */
+        function createWorld() {
+            // Zemin
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x3e2723 }));
+            floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+            scene.add(floor);
+            
+            const grass = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x76b041, transparent:true, opacity:0.9 }));
+            grass.rotation.x = -Math.PI / 2; grass.position.y = 0.05;
+            scene.add(grass);
+
+            // Rastgele Voksel Dünyası
+            for(let i=0; i<200; i++) {
+                const x = Math.floor((Math.random()-0.5)*80) * 4;
+                const z = Math.floor((Math.random()-0.5)*80) * 4;
+                if(Math.abs(x)<10 && Math.abs(z)<10) continue; // Spawn boş
+
+                const r = Math.random();
+                if(r < 0.2) createTree(x, z);
+                else if(r < 0.3) createBlock(3, x, 2, z); // Taş
+                else if(r < 0.35) createBlock(5, x, 2, z); // Demir
+                else if(r < 0.37) createBlock(6, x, 2, z); // Elmas
+            }
+        }
+
+        function createBlock(typeId, x, y, z) {
+            const data = DB.BLOCKS[typeId];
+            const geo = new THREE.BoxGeometry(4, 4, 4);
+            const mat = new THREE.MeshStandardMaterial({ color: data.color });
+            const mesh = new THREE.Mesh(geo, mat);
+            
+            // Eğer maden ise üzerine pıtırcıklar ekle
+            if(typeId === 5 || typeId === 6) {
+                const speckCol = typeId===5 ? 0xffdab9 : 0xe0ffff;
+                for(let k=0; k<6; k++) {
+                    const s = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshStandardMaterial({color: speckCol, emissive: speckCol, emissiveIntensity:0.5}));
+                    s.position.set((Math.random()-0.5)*4, (Math.random()-0.5)*4, 2); // Ön yüzey
+                    if(Math.random()>0.5) s.rotation.y = Math.PI/2;
+                    mesh.add(s);
+                }
+            }
+
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true; mesh.receiveShadow = true;
+            mesh.userData = { typeId: typeId };
+            scene.add(mesh);
+            blocks.push(mesh);
+        }
+
+        function createTree(x, z) {
+            for(let y=0; y<3; y++) createBlock(1, x, 2+(y*4), z); // Gövde
+            // Yapraklar
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshStandardMaterial({color:0x2e7d32}));
+            leaf.position.set(x, 16, z); leaf.castShadow = true;
+            scene.add(leaf);
+        }
+
+        /* --- GELİŞMİŞ KARAKTER MODELİ --- */
+        function createCharacter() {
+            player = new THREE.Group();
+            
+            const skin = new THREE.MeshStandardMaterial({ color: 0xffccaa }); // Ten
+            const shirt = new THREE.MeshStandardMaterial({ color: 0x3498db }); // Mavi Tişört
+            const pants = new THREE.MeshStandardMaterial({ color: 0x2c3e50 }); // Lacivert Pantolon
+
+            // Gövde
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 1), shirt);
+            body.position.y = 3; body.castShadow = true;
+            player.add(body);
+
+            // Kafa
+            const headGroup = new THREE.Group();
+            headGroup.position.y = 4.5;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), skin);
+            headGroup.add(head);
+            // Gözler
+            const eyeGeo = new THREE.BoxGeometry(0.4, 0.4, 0.1);
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+            const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.5, 0, 1);
+            const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.5, 0, 1);
+            head.add(eyeL, eyeR);
+            player.add(headGroup);
+            playerParts.head = headGroup;
+
+            // Kollar (Omuzdan pivotlu)
+            playerParts.armL = createLimb(1, 3, 1, skin, -1.6, 4.2, 0);
+            playerParts.armR = createLimb(1, 3, 1, skin, 1.6, 4.2, 0); // Sağ kol önemli
+            
+            // Bacaklar (Kalçadan pivotlu)
+            playerParts.legL = createLimb(1, 3, 1, pants, -0.6, 1.5, 0);
+            playerParts.legR = createLimb(1, 3, 1, pants, 0.6, 1.5, 0);
+
+            player.add(playerParts.armL, playerParts.armR, playerParts.legL, playerParts.legR);
+            player.position.set(0, 10, 0);
+            scene.add(player);
+        }
+
+        function createLimb(w, h, d, mat, x, y, z) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            mesh.position.y = -h / 2; // Pivot noktasını en üste al
+            mesh.castShadow = true;
+            group.add(mesh);
+            return group;
+        }
+
+        /* --- SİLAH & ALET OLUŞTURUCU (Gelişmiş Voksel) --- */
+        function createToolModel(key) {
+            const group = new THREE.Group();
+            const item = DB.ITEMS[key];
+            if(!item) return group;
+
+            const handleMat = new THREE.MeshStandardMaterial({ color: 0x5d4037 }); // Kahverengi Sap
+            const headMat = new THREE.MeshStandardMaterial({ color: item.color, metalness: 0.5, roughness: 0.2 });
+
+            // Sap (Ortak)
+            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.5, 0.2), handleMat);
+            group.add(handle);
+
+            if(item.tool === 'pickaxe') {
+                // Kazma Kafası (Yay)
+                const center = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 0.4), headMat);
+                center.position.y = 1.1;
+                const leftTip = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.3), headMat);
+                leftTip.position.set(-0.7, 0.8, 0); leftTip.rotation.z = 0.5;
+                const rightTip = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.3), headMat);
+                rightTip.position.set(0.7, 0.8, 0); rightTip.rotation.z = -0.5;
+                group.add(center, leftTip, rightTip);
+                
+                // Ele oturtma
+                group.rotation.x = Math.PI / 2; 
+                group.rotation.y = -Math.PI / 2;
+                group.position.set(0, -1.3, 0.8);
+            } 
+            else if(item.type === 'weapon') {
+                // Kılıç (Guard + Blade)
+                const guard = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.2, 0.4), headMat);
+                guard.position.y = 0.8;
+                const blade = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.5, 0.1), headMat);
+                blade.position.y = 2.0;
+                // Kabza topuzu
+                const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), headMat);
+                pommel.position.y = -1.3;
+
+                group.add(guard, blade, pommel);
+                
+                // Ele oturtma
+                group.rotation.x = Math.PI / 2;
+                group.position.set(0, -1.3, 0.8);
+            }
+
+            return group;
+        }
+
+        /* --- OYNANIŞ --- */
+        window.action = (type) => {
+            const slot = inventory[selectedSlot];
+            
+            // Animasyon: Sağ kol salla
+            let swing = 0;
+            const swingAnim = setInterval(() => {
+                swing += 0.4;
+                playerParts.armR.rotation.x = -Math.sin(swing) * 2.5; // Güçlü savurma
+                if(swing > Math.PI) { clearInterval(swingAnim); playerParts.armR.rotation.x = 0; }
+            }, 20);
+
+            if(type === 'jump') {
+                if(onGround) { velocityY = 0.8; onGround = false; }
+                return;
+            }
+
+            // Raycast (Bakılan yer)
+            const forward = new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0), player.rotation.y);
+            const start = player.position.clone().add(new THREE.Vector3(0,3,0));
+            
+            // Basit mesafe kontrolü (Raycaster yerine)
+            let target = null, minDst = 8;
+            blocks.forEach(b => {
+                const dst = b.position.distanceTo(start);
+                if(dst < minDst) {
+                    // Yön kontrolü (kabaca)
+                    const dirToBlock = b.position.clone().sub(start).normalize();
+                    if(dirToBlock.dot(forward) > 0.5) { target = b; minDst = dst; }
+                }
+            });
+
+            if(type === 'mine' && target) {
+                const bData = DB.BLOCKS[target.userData.typeId];
+                let canMine = true;
+                let reqTier = bData.hard;
+
+                // Alet Kontrolü
+                let myTier = 0;
+                if(slot && slot.type === 'tool') {
+                    const itemData = DB.ITEMS[slot.key]; // key saklanmalı
+                    if(itemData.tool === bData.tool) myTier = itemData.tier;
+                }
+
+                if(myTier < reqTier) canMine = false;
+
+                if(canMine) {
+                   // Kırıldı!
+                    spawnParticles(target.position, bData.color);
+                    scene.remove(target);
+                    blocks = blocks.filter(b => b !== target);
+                    addItem(bData.id, 1, 'block');
+                } else {
+                    // Kırılamadı efekti (Sallanma)
+                    target.rotation.z = 0.1;
+                    setTimeout(()=>target.rotation.z=0, 50);
+                    showNotify("Yetersiz Alet!", "red");
+                }
+            }
+            
+            if(type === 'place' && slot && slot.type === 'block') {
+                // Önüne koy
+                const pos = player.position.clone().add(forward.multiplyScalar(5));
+                pos.x = Math.round(pos.x/4)*4;
+                pos.y = Math.round(pos.y/4)*4;
+                pos.z = Math.round(pos.z/4)*4;
+                
+                // Çakışma yoksa koy
+                if(pos.distanceTo(player.position) > 3) {
+                    createBlock(slot.id, pos.x, pos.y, pos.z);
+                    removeItem(selectedSlot, 1);
+                }
+            }
+        };
+
+        function spawnParticles(pos, color) {
+            const geo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+            const mat = new THREE.MeshBasicMaterial({ color: color });
+            for(let i=0; i<8; i++) {
+                const p = new THREE.Mesh(geo, mat);
+                p.position.copy(pos);
+                p.position.x += (Math.random()-0.5)*3;
+                p.position.y += (Math.random()-0.5)*3;
+                p.position.z += (Math.random()-0.5)*3;
+                scene.add(p);
+                
+                // Uçma animasyonu
+                let life = 1.0;
+                const anim = setInterval(() => {
+                    life -= 0.05;
+                    p.position.y -= 0.1;
+                    p.scale.setScalar(life);
+                    p.rotation.x += 0.1;
+                    if(life <= 0) { clearInterval(anim); scene.remove(p); }
+                }, 30);
+            }
+        }
+
+        /* --- ENVANTER & CRAFTING --- */
+        function addItem(id, count, type, key=null) {
+            // Varolan bloğu bul
+            if(type === 'block') {
+                const ex = inventory.find(s => s && s.id === id);
+                if(ex) { ex.count += count; updateInventoryUI(); return; }
+            }
+            // Boş slot
+            const empty = inventory.findIndex(s => s === null);
+            if(empty !== -1) {
+                inventory[empty] = { id, count, type, key };
+                updateInventoryUI();
+            } else { showNotify("Envanter Dolu!", "orange"); }
+        }
+
+        function removeItem(idx, count) {
+            if(inventory[idx]) {
+                inventory[idx].count -= count;
+                if(inventory[idx].count <= 0) inventory[idx] = null;
+                updateInventoryUI();
+                updatePlayerTool();
+            }
+        }
+
+        window.toggleCraft = () => {
+            const p = document.getElementById('craft-panel');
+            p.style.display = p.style.display === 'flex' ? 'none' : 'flex';
+            if(p.style.display === 'flex') renderRecipes();
+        };
+
+        function renderRecipes() {
+            const list = document.getElementById('recipe-list');
+            list.innerHTML = '';
+            DB.RECIPES.forEach(rec => {
+                const itemData = DB.ITEMS[rec.out];
+                const div = document.createElement('div');
+                div.className = 'recipe';
+                
+                // Gereksinim metni
+                let reqText = rec.in.map(r => `${r.n} ${DB.BLOCKS[r.id].name}`).join(' + ');
+                
+                // Craft kontrolü
+                let canCraft = true;
+                rec.in.forEach(req => {
+                    const has = inventory.reduce((acc, slot) => (slot && slot.id === req.id) ? acc + slot.count : acc, 0);
+                    if(has < req.n) canCraft = false;
+                });
+
+                div.innerHTML = `
+                    <b>${itemData.name}</b>
+                    <small>${reqText}</small>
+                    <button ${!canCraft ? 'disabled' : ''} onclick="craft('${rec.out}')">ÜRET</button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        window.craft = (outKey) => {
+            const rec = DB.RECIPES.find(r => r.out === outKey);
+            // Malzeme harca
+            rec.in.forEach(req => {
+                let needed = req.n;
+                for(let i=0; i<9; i++) {
+                    if(inventory[i] && inventory[i].id === req.id) {
+                        const take = Math.min(inventory[i].count, needed);
+                        inventory[i].count -= take;
+                        needed -= take;
+                        if(inventory[i].count === 0) inventory[i] = null;
+                        if(needed === 0) break;
+                    }
+                }
+            });
+            addItem(0, 1, 'tool', outKey); // id 0 dummy
+            showNotify(`${DB.ITEMS[outKey].name} Üretildi!`, "gold");
+            renderRecipes();
+            updateInventoryUI();
+            updatePlayerTool();
+        };
+
+        function updateInventoryUI() {
+            const bar = document.getElementById('hotbar');
+            bar.innerHTML = '';
+            inventory.forEach((slot, i) => {
+                const d = document.createElement('div');
+                d.className = i === selectedSlot ? 'slot active' : 'slot';
+                d.onclick = () => { selectedSlot = i; updateInventoryUI(); updatePlayerTool(); };
+                if(slot) {
+                    let name = slot.type === 'block' ? DB.BLOCKS[slot.id].name : DB.ITEMS[slot.key].name;
+                    let color = slot.type === 'block' ? DB.BLOCKS[slot.id].color : DB.ITEMS[slot.key].color;
+                    d.style.backgroundColor = '#' + color.toString(16);
+                    d.innerHTML = `<span class="qty">${slot.type==='tool'?'':slot.count}</span>`;
+                    d.title = name;
+                }
+                bar.appendChild(d);
+            });
+        }
+
+        function updatePlayerTool() {
+            if(toolMesh) { playerParts.armR.remove(toolMesh); toolMesh = null; }
+            const s = inventory[selectedSlot];
+            if(s) {
+                if(s.type === 'tool' || s.type === 'weapon') {
+                    toolMesh = createToolModel(s.key);
+                    playerParts.armR.add(toolMesh);
+                } else if(s.type === 'block') {
+                    toolMesh = new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshStandardMaterial({color: DB.BLOCKS[s.id].color}));
+                    toolMesh.position.set(0, -1.5, 0.5);
+                    playerParts.armR.add(toolMesh);
+                }
+            }
+        }
+
+        /* --- FİZİK VE DÖNGÜ --- */
+        function setupControls() {
+            joystick = nipplejs.create({ zone: document.getElementById('joystick-area'), mode: 'static', position: {left: '60px', bottom: '60px'}, color: 'white' });
+            joystick.on('move', (e, d) => { moveVec = { x: d.vector.x, y: -d.vector.y }; });
+            joystick.on('end', () => { moveVec = { x: 0, y: 0 }; });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Hareket
+            let dx = moveVec.x, dz = moveVec.y;
+            if(dx!==0 || dz!==0) {
+                // Rotasyon (Lerp ile yumuşat)
+                const targetRot = Math.atan2(dx, dz);
+                let diff = targetRot - player.rotation.y;
+                while(diff > Math.PI) diff -= Math.PI*2;
+                while(diff < -Math.PI) diff += Math.PI*2;
+                player.rotation.y += diff * 0.15;
+
+                player.position.x += dx * 0.4;
+                player.position.z += dz * 0.4;
+
+                // Yürüme Animasyonu (Sine Wave)
+                const t = Date.now() * 0.01;
+                playerParts.legL.rotation.x = Math.sin(t) * 0.6;
+                playerParts.legR.rotation.x = -Math.sin(t) * 0.6;
+                playerParts.armL.rotation.x = Math.sin(t) * 0.6;
+                if(!toolMesh || playerParts.armR.rotation.x === 0) { // Vurmuyorsa salla
+                    playerParts.armR.rotation.x = -Math.sin(t) * 0.6;
+                }
+            } else {
+                // Durma pozu
+                playerParts.legL.rotation.x *= 0.8;
+                playerParts.legR.rotation.x *= 0.8;
+                playerParts.armL.rotation.x *= 0.8;
+            }
+
+            // Yerçekimi
+            velocityY -= 0.04;
+            player.position.y += velocityY;
+            if(player.position.y < 3) { // Basit zemin
+                player.position.y = 3; velocityY = 0; onGround = true;
+            } else { onGround = false; }
+
+            // Kamera Takibi
+            const offset = new THREE.Vector3(0, 35, 35);
+            camera.position.lerp(player.position.clone().add(offset), 0.1);
+            camera.lookAt(player.position);
+
+            renderer.render(scene, camera);
+        }
+
+        function showNotify(msg, color) {
+            const div = document.createElement('div');
+            div.innerText = msg;
+            div.style.cssText = `position:absolute; top:100px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); color:${color}; padding:10px 20px; border-radius:10px; font-weight:bold; transition:1s;`;
+            document.body.appendChild(div);
+            setTimeout(() => { div.style.opacity=0; setTimeout(()=>div.remove(), 1000); }, 1500);
+        }
+
+        // UI için kalp çiz
+        const hC = document.getElementById('hearts');
+        for(let i=0; i<5; i++) hC.innerHTML += '<div class="heart"></div>';
+
+    </script>
+</body>
+</html>
